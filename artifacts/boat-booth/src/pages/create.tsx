@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { useLocation } from "wouter";
 import {
   useListScenes,
@@ -10,6 +10,7 @@ import {
 import QRCode from "qrcode";
 import { Button } from "@/components/ui/button";
 import { BlinkingDotsScene } from "@/components/BlinkingDotsScene";
+import { PhotoCapture } from "@/components/photo-capture";
 import { Camera, ChevronLeft, RefreshCcw, Download, ArrowRight, Loader2, QrCode } from "lucide-react";
 import pontoonImg from "@assets/pontoon_wi.jpg_1780096222900.jpeg";
 import wakeImg from "@assets/wakesurfing.jpg_1780096222900.jpeg";
@@ -29,6 +30,9 @@ export default function Create() {
   const [selectedScene, setSelectedScene] = useState<Scene | null>(null);
   const [photoBase64, setPhotoBase64] = useState<string | null>(null);
   const [generationId, setGenerationId] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [imageError, setImageError] = useState(false);
 
   const { data: scenes, isLoading: loadingScenes } = useListScenes();
   const createGeneration = useCreateGeneration();
@@ -55,7 +59,11 @@ export default function Create() {
   };
 
   const handleSubmit = async () => {
-    if (!selectedScene || !photoBase64) return;
+    if (!selectedScene || !photoBase64 || createGeneration.isPending) return;
+    setGenerationId(null);
+    setSubmitError(null);
+    setDownloadError(null);
+    setImageError(false);
     setStep("processing");
     try {
       const res = await createGeneration.mutateAsync({
@@ -63,8 +71,7 @@ export default function Create() {
       });
       setGenerationId(res.id);
     } catch (err) {
-      console.error(err);
-      // Handle error
+      setSubmitError(err instanceof Error ? err.message : "Your photo could not be generated. Please try again.");
     }
   };
 
@@ -79,6 +86,7 @@ export default function Create() {
   };
 
   const downloadFile = useCallback(async (url: string, baseName: string) => {
+    setDownloadError(null);
     try {
       const res = await fetch(url);
       if (!res.ok) throw new Error(`Download failed: ${res.status}`);
@@ -93,7 +101,7 @@ export default function Create() {
       a.remove();
       setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
     } catch (err) {
-      console.error(err);
+      setDownloadError("The photo could not be downloaded. Please try again.");
     }
   }, []);
 
@@ -155,11 +163,11 @@ export default function Create() {
             </div>
             
             <div className="bg-card rounded-[2rem] p-4 shadow-2xl border border-card-border overflow-hidden">
-              <WebcamCapture photoBase64={photoBase64} onCapture={handleCapture} />
+              <PhotoCapture photoBase64={photoBase64} onCapture={handleCapture} />
             </div>
 
             {photoBase64 && (
-              <div className="mt-8 flex justify-center gap-4">
+              <div className="mt-8 flex flex-wrap justify-center gap-4">
                 <Button size="lg" variant="outline" className="rounded-full text-lg h-16 px-8" onClick={() => setPhotoBase64(null)}>
                   <RefreshCcw className="mr-2" /> Retake
                 </Button>
@@ -171,14 +179,14 @@ export default function Create() {
           </div>
         )}
 
-        {step === "processing" && generation?.photoStatus === "failed" && (
+        {step === "processing" && (generation?.photoStatus === "failed" || submitError) && (
           <div className="flex flex-col items-center justify-center text-center animate-in fade-in duration-500 space-y-6 max-w-lg">
             <div className="w-20 h-20 rounded-full bg-destructive/10 flex items-center justify-center">
               <Camera className="w-10 h-10 text-destructive" />
             </div>
             <h2 className="text-4xl font-black text-foreground">Something Went Wrong</h2>
             <p className="text-lg text-muted-foreground break-words">
-              {generation.error || "We couldn't generate your photo."}
+              {submitError || generation?.error || "We couldn't generate your photo."}
             </p>
             <div className="flex gap-4">
               <Button size="lg" variant="outline" className="rounded-full text-lg h-14 px-8" onClick={() => setStep("capture")}>
@@ -191,7 +199,7 @@ export default function Create() {
           </div>
         )}
 
-        {step === "processing" && generation?.photoStatus !== "failed" && (
+        {step === "processing" && generation?.photoStatus !== "failed" && !submitError && (
           <div className="w-full max-w-xl mx-auto flex flex-col items-center text-center animate-in fade-in duration-500 space-y-8">
             <div className="relative w-full aspect-[4/3]">
               <BlinkingDotsScene />
@@ -207,7 +215,12 @@ export default function Create() {
           <div className="w-full max-w-6xl mx-auto animate-in fade-in slide-in-from-bottom-8">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
               <div className="rounded-[2rem] overflow-hidden shadow-2xl border-4 border-white/50 relative group aspect-[4/3]">
-                <img src={generation.photoUrl} alt="Your creation" className="w-full h-full object-cover" />
+                <img src={generation.photoUrl} alt="Your creation" className="w-full h-full object-contain" onError={() => setImageError(true)} />
+                {imageError && (
+                  <div role="alert" className="absolute inset-0 flex items-center justify-center bg-muted p-8 text-center">
+                    Your photo was generated, but could not be loaded. Use Download Photo below, or try generating again.
+                  </div>
+                )}
               </div>
               <div className="space-y-8">
                 <div>
@@ -217,7 +230,7 @@ export default function Create() {
 
                 <div className="pt-4 flex flex-wrap items-start gap-6">
                   {generation.downloadUrl ? (
-                    <div className="flex items-center gap-4 bg-card p-5 rounded-3xl border border-card-border shadow-lg">
+                    <div className="flex flex-col sm:flex-row items-center gap-4 bg-card p-5 rounded-3xl border border-card-border shadow-lg w-full sm:w-auto">
                       <PhotoQrCode url={generation.downloadUrl} />
                       <div className="max-w-[180px]">
                         <p className="font-bold text-lg flex items-center gap-2">
@@ -226,22 +239,25 @@ export default function Create() {
                         <p className="text-muted-foreground text-sm mt-1">
                           Point your phone's camera at the code to save your photo.
                         </p>
+                        <a href={generation.downloadUrl} target="_blank" rel="noreferrer" className="text-primary underline text-sm inline-block mt-2">
+                          Open photo download
+                        </a>
                       </div>
                     </div>
-                  ) : (
+                  ) : null}
                     <Button
                       variant="outline"
                       size="lg"
                       className="rounded-full text-lg h-14 px-8"
-                      onClick={() => generation.photoUrl && downloadFile(generation.photoUrl, "boat-booth-photo")}
+                      onClick={() => downloadFile(generation.downloadUrl || generation.photoUrl!, "boat-booth-photo")}
                     >
                       <Download className="mr-2 w-5 h-5" /> Download Photo
                     </Button>
-                  )}
                   <Button variant="ghost" size="lg" className="text-lg self-center" onClick={reset}>
                     I'm done, next guest
                   </Button>
                 </div>
+                {downloadError && <p role="alert" className="text-destructive">{downloadError}</p>}
               </div>
             </div>
           </div>
@@ -252,196 +268,44 @@ export default function Create() {
 }
 
 // Renders a QR code for a given download URL, generated client-side via the
-// `qrcode` package. Each photo gets its own short /api/photos/<id>.png URL
-// (vite.config.ts) rather than trying to encode the full image into the QR.
+// `qrcode` package. It encodes the same public API download URL as the button.
 function PhotoQrCode({ url }: { url: string }) {
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     setQrDataUrl(null);
+    setFailed(false);
     QRCode.toDataURL(url, {
-      width: 220,
-      margin: 1,
+      width: 320,
+      margin: 4,
+      errorCorrectionLevel: "M",
       color: { dark: "#0f172a", light: "#ffffff" },
     })
       .then((dataUrl) => {
         if (!cancelled) setQrDataUrl(dataUrl);
       })
-      .catch((err) => console.error("QR generation failed:", err));
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
     return () => {
       cancelled = true;
     };
   }, [url]);
 
+  if (failed) {
+    return <p role="alert" className="max-w-[200px] text-sm">QR code unavailable. Use the download link instead.</p>;
+  }
   if (!qrDataUrl) {
-    return <div className="w-[140px] h-[140px] rounded-2xl bg-muted animate-pulse" />;
+    return <div aria-label="Loading QR code" className="w-[200px] h-[200px] max-w-full rounded-2xl bg-muted animate-pulse" />;
   }
 
   return (
     <img
       src={qrDataUrl}
       alt="Scan to download your photo"
-      className="w-[140px] h-[140px] rounded-2xl border border-card-border"
+      className="w-[200px] h-[200px] max-w-full shrink-0 rounded-2xl border border-card-border"
     />
-  );
-}
-
-// Subcomponent for Webcam
-function WebcamCapture({
-  photoBase64,
-  onCapture,
-}: {
-  photoBase64: string | null;
-  onCapture: (base64: string) => void;
-}) {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const [stream, setStream] = useState<MediaStream | null>(null);
-  const [countdown, setCountdown] = useState<number | null>(null);
-  const [hasError, setHasError] = useState(false);
-  const [captured, setCaptured] = useState<string | null>(null);
-
-  // The parent clears photoBase64 on "Retake" — mirror that here so this
-  // component's own preview (camera capture or file upload) clears too,
-  // instead of staying stuck on the old photo with no way back.
-  useEffect(() => {
-    if (!photoBase64) setCaptured(null);
-  }, [photoBase64]);
-
-  const startCamera = useCallback(async () => {
-    try {
-      const mediaStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
-      setStream(mediaStream);
-      if (videoRef.current) {
-        videoRef.current.srcObject = mediaStream;
-      }
-    } catch (err) {
-      console.error("Camera error:", err);
-      setHasError(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    startCamera();
-    return () => {
-      if (stream) {
-        stream.getTracks().forEach(track => track.stop());
-      }
-    };
-  }, [startCamera]); // Removed stream from deps to prevent loop
-
-  const takePhoto = () => {
-    if (!videoRef.current) return;
-    const canvas = document.createElement("canvas");
-    canvas.width = videoRef.current.videoWidth;
-    canvas.height = videoRef.current.videoHeight;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    
-    // Mirror drawing
-    ctx.translate(canvas.width, 0);
-    ctx.scale(-1, 1);
-    ctx.drawImage(videoRef.current, 0, 0);
-    
-    const base64 = canvas.toDataURL("image/jpeg", 0.9);
-    setCaptured(base64);
-    onCapture(base64);
-  };
-
-  const startCountdown = () => {
-    setCountdown(3);
-    let count = 3;
-    const int = setInterval(() => {
-      count -= 1;
-      if (count > 0) {
-        setCountdown(count);
-      } else {
-        clearInterval(int);
-        setCountdown(null);
-        takePhoto();
-      }
-    }, 1000);
-  };
-
-  if (hasError) {
-    if (captured) {
-      return (
-        <div className="relative aspect-video bg-black rounded-xl overflow-hidden">
-          <img src={captured} alt="Uploaded" className="w-full h-full object-contain" />
-        </div>
-      );
-    }
-
-    return (
-      <div className="aspect-video bg-muted flex flex-col items-center justify-center p-12 text-center rounded-2xl">
-        <Camera className="w-16 h-16 text-muted-foreground mb-4" />
-        <h3 className="text-2xl font-bold mb-2">Camera Unavailable</h3>
-        <p className="text-muted-foreground">Please allow camera access or use an alternative device.</p>
-        <div className="mt-8">
-           <label className="cursor-pointer bg-primary text-primary-foreground px-8 py-4 rounded-full font-medium text-lg hover:bg-primary/90">
-             Upload Photo Instead
-             <input type="file" accept="image/*" className="hidden" onChange={(e) => {
-               const file = e.target.files?.[0];
-               if (file) {
-                 const reader = new FileReader();
-                 reader.onload = (ev) => {
-                   const res = ev.target?.result as string;
-                   setCaptured(res);
-                   onCapture(res);
-                 };
-                 reader.readAsDataURL(file);
-               }
-             }} />
-           </label>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="relative aspect-video bg-black rounded-xl overflow-hidden group">
-      {captured ? (
-        <img src={captured} alt="Captured" className="w-full h-full object-cover scale-x-[-1]" />
-      ) : (
-        <>
-          <video 
-            ref={videoRef} 
-            autoPlay 
-            playsInline 
-            muted 
-            className="w-full h-full object-cover scale-x-[-1]"
-          />
-          
-          {countdown !== null ? (
-            <div className="absolute inset-0 flex items-center justify-center bg-black/40 backdrop-blur-sm z-20">
-              <span className="text-[15rem] font-black text-white drop-shadow-2xl animate-in zoom-in duration-300">
-                {countdown}
-              </span>
-            </div>
-          ) : (
-            <div className="absolute bottom-8 left-0 right-0 flex justify-center z-10">
-              <button 
-                onClick={startCountdown}
-                className="w-24 h-24 rounded-full border-4 border-white/50 flex items-center justify-center bg-white/10 backdrop-blur-md hover:bg-white/20 transition-all active:scale-95"
-              >
-                <div className="w-16 h-16 bg-white rounded-full shadow-lg" />
-              </button>
-            </div>
-          )}
-
-          {/* Grid overlay for framing */}
-          <div className="absolute inset-0 pointer-events-none opacity-20 hidden md:block">
-            <div className="w-full h-full flex flex-col justify-evenly">
-              <div className="border-t border-white/50 w-full" />
-              <div className="border-t border-white/50 w-full" />
-            </div>
-            <div className="absolute inset-0 flex justify-evenly">
-              <div className="border-l border-white/50 h-full" />
-              <div className="border-l border-white/50 h-full" />
-            </div>
-          </div>
-        </>
-      )}
-    </div>
   );
 }

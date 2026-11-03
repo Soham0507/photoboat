@@ -91,7 +91,7 @@ export function useCreateGeneration() {
       generations.set(id, generation);
 
       const notify = () => {
-        queryClientNotify(queryClient, getGetGenerationQueryKey(id));
+        queryClient.setQueryData(getGetGenerationQueryKey(id), generations.get(id));
         queryClientNotify(queryClient, ["generations"]);
         queryClientNotify(queryClient, getGetBoothStatsQueryKey());
       };
@@ -102,14 +102,22 @@ export function useCreateGeneration() {
         try {
           const res = await fetch("/api/generate-photo", {
             method: "POST",
+            signal: AbortSignal.timeout(125000),
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               photoBase64: data.photoBase64,
               sceneDescription: scene?.description ?? "a beautiful day out on the water",
             }),
           });
-          const json = await res.json();
+          const json = await res.json().catch(() => {
+            throw new Error(res.status === 413
+              ? "The photo is too large. Please upload a smaller photo."
+              : "The photo service returned an unexpected response. Please try again.");
+          });
           if (!res.ok) throw new Error(json.error || `Request failed (${res.status})`);
+          if (typeof json.photoUrl !== "string" || !json.photoUrl) {
+            throw new Error("The generation response did not contain a photo. Please try again.");
+          }
 
           const g = generations.get(id);
           if (!g) return;

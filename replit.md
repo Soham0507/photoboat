@@ -25,6 +25,9 @@ generate a personalized photo with xAI, then download it or scan its QR code.
 - The imported version supports photos only. Older backup documentation about
   a database-backed video flow describes code not included in this import.
 - QR codes must use the visitor-facing origin, never an internal container/LAN IP.
+- `PUBLIC_APP_URL` is the published HTTPS origin used for guest QR downloads,
+  including when the booth is being tested in the private development Preview.
+  Update it when the project's published primary domain changes.
 
 ## Structure
 

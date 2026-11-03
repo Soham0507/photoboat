@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { request } from "node:http";
+import type { IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
 // @ts-ignore Node's native TypeScript test runner requires the source extension.
 import photosRouter from "./photos.ts";
@@ -13,8 +14,9 @@ test("migrated photo endpoints reject bad input and unsafe download sources", as
   const server = app.listen(0, "127.0.0.1");
   await new Promise<void>((resolve) => server.once("listening", resolve));
   const port = (server.address() as AddressInfo).port;
+  const originalFetch = globalThis.fetch;
   const call = (path: string, body?: object) =>
-    new Promise<{ status: number; body: string }>((resolve, reject) => {
+    new Promise<{ status: number; body: string; headers: IncomingHttpHeaders }>((resolve, reject) => {
       const req = request({
         hostname: "127.0.0.1", port, path,
         method: body ? "POST" : "GET",
@@ -23,7 +25,7 @@ test("migrated photo endpoints reject bad input and unsafe download sources", as
         let data = "";
         res.setEncoding("utf8");
         res.on("data", (chunk) => { data += chunk; });
-        res.on("end", () => resolve({ status: res.statusCode!, body: data }));
+        res.on("end", () => resolve({ status: res.statusCode!, body: data, headers: res.headers }));
       });
       req.on("error", reject);
       req.end(body ? JSON.stringify(body) : undefined);
@@ -41,7 +43,19 @@ test("migrated photo endpoints reject bad input and unsafe download sources", as
       const response = await call(`/api/photos?src=${encodeURIComponent(src)}`);
       assert.equal(response.status, 400, src);
     }
+    globalThis.fetch = async () => new Response(new Uint8Array([255, 216, 255, 217]), {
+      status: 200,
+      headers: { "Content-Type": "image/jpeg" },
+    });
+    const image = await call(`/api/photos?src=${encodeURIComponent("https://imgen.x.ai/photo.jpg")}&inline=1`);
+    assert.equal(image.status, 200);
+    assert.equal(image.headers["content-type"], "image/jpeg");
+    assert.match(String(image.headers["content-disposition"]), /^inline;/);
+    const download = await call(`/api/photos?src=${encodeURIComponent("https://imgen.x.ai/photo.jpg")}`);
+    assert.equal(download.status, 200);
+    assert.match(String(download.headers["content-disposition"]), /^attachment;/);
   } finally {
+    globalThis.fetch = originalFetch;
     await new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
   }
 });
