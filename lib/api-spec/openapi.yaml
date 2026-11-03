@@ -11,6 +11,57 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /generate-photo:
+    post:
+      operationId: generatePhoto
+      summary: Place a captured selfie in a boat scene
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PhotoInput"
+      responses:
+        "200":
+          description: Generated photo and same-origin download path
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [photoUrl, downloadUrl]
+                properties:
+                  photoUrl:
+                    type: string
+                  downloadUrl:
+                    type: string
+        "400":
+          description: Invalid photo
+        "503":
+          description: xAI is not configured
+        "502":
+          description: xAI generation failed
+  /photos:
+    get:
+      operationId: downloadPhoto
+      summary: Download a generated photo from the approved xAI host
+      parameters:
+        - in: query
+          name: src
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Photo attachment
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: Invalid download source
+        "502":
+          description: Photo host unavailable
   /healthz:
     get:
       operationId: healthCheck
@@ -26,6 +77,15 @@ paths:
                 $ref: "#/components/schemas/HealthStatus"
 components:
   schemas:
+    PhotoInput:
+      type: object
+      required: [photoBase64]
+      properties:
+        photoBase64:
+          type: string
+          description: JPEG, PNG, or WebP base64 data URI
+        sceneDescription:
+          type: string
     HealthStatus:
       type: object
       properties:

@@ -1,45 +1,34 @@
-# [Project name]
+# Boat Booth
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+A self-serve photo booth: choose a boating scene, capture a webcam selfie,
+generate a personalized photo with xAI, then download it or scan its QR code.
 
-## Run & Operate
+## Run & operate
 
-- `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
-- `pnpm run typecheck` — full typecheck across all packages
-- `pnpm run build` — typecheck + build all packages
-- `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- Required env: `DATABASE_URL` — Postgres connection string
+- Web workflow: `artifacts/boat-booth: web`
+- API workflow: `artifacts/api-server: API Server`
+- Frontend check: `pnpm --filter @workspace/boat-booth run typecheck`
+- API contract: `lib/api-spec/openapi.yaml`
+- Regenerate API helpers: `pnpm --filter @workspace/api-spec run codegen`
 
-## Stack
+## Migration boundaries
 
-- pnpm workspaces, Node.js 24, TypeScript 5.9
-- API: Express 5
-- DB: PostgreSQL + Drizzle ORM
-- Validation: Zod (`zod/v4`), `drizzle-zod`
-- API codegen: Orval (from OpenAPI spec)
-- Build: esbuild (CJS bundle)
+- Preserve the imported UI, brand customization bridge, routes, fonts, and assets.
+- The imported app already used Vite, not Next.js.
+- Photo generation/download endpoints now run on the shared Express API server,
+  not Vercel functions or a development-only Vite middleware.
+- Connect xAI through workspace Integrations to supply `XAI_API_KEY` server-side.
+  Without it, the app displays an explicit configuration error on generation.
+- Scene lists and generation history remain browser-memory state as in the
+  imported source. Reload clears the gallery. No database is needed to run this
+  imported version; durable history is outside this migration's scope.
+- The imported version supports photos only. Older backup documentation about
+  a database-backed video flow describes code not included in this import.
+- QR codes must use the visitor-facing origin, never an internal container/LAN IP.
 
-## Where things live
+## Structure
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
-
-## Architecture decisions
-
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
-
-## Product
-
-_Describe the high-level user-facing capabilities of this app once they exist._
-
-## User preferences
-
-_Populate as you build — explicit user instructions worth remembering across sessions._
-
-## Gotchas
-
-_Populate as you build — sharp edges, "always run X before Y" rules._
-
-## Pointers
-
-- See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details
+- `artifacts/boat-booth`: frontend, `/` and `/create`
+- `artifacts/api-server`: `/api/healthz`, `/api/generate-photo`, `/api/photos`
+- `attached_assets`: original boat scene images
+- `.migration-backup`: original imported source retained for reference

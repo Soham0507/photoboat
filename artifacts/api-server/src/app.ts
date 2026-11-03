@@ -26,7 +26,8 @@ app.use(
   }),
 );
 app.use(cors());
-app.use(express.json());
+// Webcam captures are JPEG data URIs and exceed Express's default 100 KB.
+app.use(express.json({ limit: "15mb" }));
 app.use(express.urlencoded({ extended: true }));
 
 app.use("/api", router);

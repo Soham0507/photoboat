@@ -1,0 +1,1 @@
+- [Code generation contracts](codegen-contracts.md) — use named request schemas to avoid split TypeScript/Zod export collisions.
