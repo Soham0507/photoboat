@@ -34,7 +34,7 @@ const DEFAULT_THEME: BrandTheme = {
   accentColor: "#0ea5e9",
   logoUrl: null,
   logoSize: 36,
-  brandName: "Brand Name",
+  brandName: "Boat Booth",
   brandNameSize: 16,
   brandNameColor: "#ffffff",
   heading: "See Yourself On The Water",

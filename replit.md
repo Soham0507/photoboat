@@ -1,7 +1,23 @@
 # Boat Booth
 
-A self-serve photo booth: choose a boating scene, capture a webcam selfie,
-generate a personalized photo with xAI, then download it or scan its QR code.
+A self-serve photo booth: choose one of six boating scenes, capture a webcam
+selfie or upload a photo, and download a locally composited photo.
+
+## Current photo-generation decision
+
+- The user chose the complete update from `Soham0507/photoboat`, including
+  offline client-side generation rather than xAI.
+- **Why:** The user explicitly selected “Everything including offline generation.”
+- **How to apply:** Preserve local BodyPix person segmentation and canvas
+  compositing. Do not restore paid image generation or promise phone QR
+  downloads without a new request.
+- Model weights are bundled under `public/models/bodypix`; generation does not
+  upload guest photos or call xAI. The page, model, and scene assets must load
+  before local processing can run; this is not an installable offline PWA.
+- Results and history are in browser memory. Reloading clears them, so guests
+  must download their photo before leaving or refreshing.
+- Phone QR download is unavailable in this version: a browser-local data URL
+  is not accessible from another device.
 
 ## Run & operate
 
@@ -15,19 +31,16 @@ generate a personalized photo with xAI, then download it or scan its QR code.
 
 - Preserve the imported UI, brand customization bridge, routes, fonts, and assets.
 - The imported app already used Vite, not Next.js.
-- Photo generation/download endpoints now run on the shared Express API server,
-  not Vercel functions or a development-only Vite middleware.
-- Connect xAI through workspace Integrations to supply `XAI_API_KEY` server-side.
-  Without it, the app displays an explicit configuration error on generation.
+- Legacy xAI generation/download endpoints remain in the shared Express API
+  server for compatibility, but the current frontend does not call them.
+  `XAI_API_KEY` is not required for the offline frontend.
 - Scene lists and generation history remain browser-memory state as in the
   imported source. Reload clears the gallery. No database is needed to run this
   imported version; durable history is outside this migration's scope.
 - The imported version supports photos only. Older backup documentation about
   a database-backed video flow describes code not included in this import.
-- QR codes must use the visitor-facing origin, never an internal container/LAN IP.
-- `PUBLIC_APP_URL` is the published HTTPS origin used for guest QR downloads,
-  including when the booth is being tested in the private development Preview.
-  Update it when the project's published primary domain changes.
+- If hosted photo downloads return in future, QR codes must use a public HTTPS
+  origin, never an internal address, private Preview URL, or browser data URL.
 
 ## Structure
 

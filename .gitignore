@@ -57,3 +57,4 @@ Thumbs.db
 # Original scene images are required build inputs, not temporary uploads.
 !attached_assets/
 !attached_assets/*.jpeg
+!attached_assets/*.png
