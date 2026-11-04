@@ -1,0 +1,55 @@
+/* Integration-only adjustments; the upstream design lives in vendor/. */
+.boat-light-landing {
+  color: #061a2e;
+  background: #f2fbff;
+}
+
+.boat-light-landing a:focus-visible {
+  outline: 3px solid #061a2e;
+  outline-offset: 6px;
+}
+
+.boat-light-landing .landing-skip-link {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 100;
+  transform: translateY(-160%);
+  padding: 12px 20px;
+  background: white;
+  border: 2px solid #061a2e;
+  border-radius: 12px;
+}
+
+.boat-light-landing .landing-skip-link:focus {
+  transform: translateY(0);
+}
+
+.boat-light-landing .bb section > div[style*="display: grid"] {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)) !important;
+}
+
+@media (max-width: 600px) {
+  .boat-light-landing .bb nav {
+    border-radius: 24px !important;
+    justify-content: center !important;
+    padding: 16px !important;
+  }
+
+  .boat-light-landing .bb nav > div {
+    justify-content: center;
+    gap: 16px !important;
+  }
+
+  .boat-light-landing .bb .press {
+    max-width: 100%;
+    font-size: 18px !important;
+    padding: 18px 22px !important;
+  }
+
+  .boat-light-landing .bb .ring-wrap:not(.hide-sm) {
+    left: -45px !important;
+    top: 210px !important;
+    opacity: 0.55;
+  }
+}
