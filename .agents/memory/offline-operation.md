@@ -8,6 +8,8 @@ Guests should scan a QR code displayed on the client's laptop and use their
 own phone's internet to retrieve the photo.
 The user ruled out briefly connecting the laptop to a mobile hotspot; the
 laptop must stay completely offline.
+Guests must use mobile data only; the user also ruled out guests joining the
+booth's local Wi-Fi.
 
 **Why:** The user explicitly stated that users will be using this in complete
 offline mode.
