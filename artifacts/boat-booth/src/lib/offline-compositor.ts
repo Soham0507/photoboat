@@ -129,6 +129,82 @@ function eyeCenter(face: Face, image: HTMLImageElement) {
   };
 }
 
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+const luminance = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+/**
+ * Measure cheeks, not hair, sunglasses, eyes, or mouth. Trim extreme lighting
+ * outliers and ignore transparent pixels (including an out-of-frame selfie).
+ * No skin-color threshold: the same sampling works for different skin tones.
+ */
+function faceTone(image: ImageData) {
+  const samples: { luma: number; red: number; blue: number }[] = [];
+  let informative = 0;
+  const stride = Math.max(1, Math.floor(Math.sqrt(image.width * image.height / 4096)));
+  for (let y = 0; y < image.height; y += stride) {
+    const ny = (y + 0.5 - image.height / 2) / (image.height * 0.48);
+    if (ny < 0.02 || ny > 0.52) continue;
+    for (let x = 0; x < image.width; x += stride) {
+      const nx = Math.abs((x + 0.5 - image.width / 2) / (image.width * 0.47));
+      if (nx < 0.25 || nx > 0.78 || nx * nx + ny * ny > 0.72) continue;
+      const i = (y * image.width + x) * 4;
+      if (image.data[i + 3] < 250) continue;
+      const luma = luminance(image.data[i], image.data[i + 1], image.data[i + 2]);
+      // Keep clipped pixels in the exposure estimate: excluding highlights
+      // biases an overexposed face darker and can incorrectly brighten it.
+      if (luma >= 12 && luma <= 245) informative++;
+      samples.push({ luma, red: image.data[i] - luma, blue: image.data[i + 2] - luma });
+    }
+  }
+  if (samples.length < 8 || informative < samples.length * 0.2) return null;
+  samples.sort((a, b) => a.luma - b.luma);
+  const trim = Math.floor(samples.length * 0.15);
+  const middle = samples.slice(trim, samples.length - trim);
+  return middle.reduce((tone, sample) => ({
+    luma: tone.luma + sample.luma / middle.length,
+    red: tone.red + sample.red / middle.length,
+    blue: tone.blue + sample.blue / middle.length,
+  }), { luma: 0, red: 0, blue: 0 });
+}
+
+/** Only the source patch is changed; the scene pixels are read-only. */
+function matchFaceLighting(patch: ImageData, reference: ImageData): void {
+  const sourceTone = faceTone(patch);
+  const targetTone = faceTone(reference);
+  // Bounded exposure/chroma corrections retain the guest's skin tone and
+  // facial detail instead of copying the original person's complexion.
+  const exposure = sourceTone && targetTone
+    ? clamp(targetTone.luma / sourceTone.luma, 0.65, 1.55) : 1;
+  const redShift = sourceTone && targetTone
+    ? clamp((targetTone.red - sourceTone.red) * 0.55, -12, 12) : 0;
+  const blueShift = sourceTone && targetTone
+    ? clamp((targetTone.blue - sourceTone.blue) * 0.55, -12, 12) : 0;
+  for (let y = 0; y < patch.height; y++) {
+    const ny = (y + 0.5 - patch.height / 2) / (patch.height * 0.48);
+    for (let x = 0; x < patch.width; x++) {
+      const i = (y * patch.width + x) * 4;
+      const nx = (x + 0.5 - patch.width / 2) / (patch.width * 0.47);
+      const radius = Math.hypot(nx, ny);
+      // Compact smoothstep feather: unlike a blurred mask, alpha is exactly
+      // zero outside the face ellipse, including on very small scene faces.
+      const edge = clamp((1 - radius) / 0.28, 0, 1);
+      patch.data[i + 3] = Math.round(patch.data[i + 3] * edge * edge * (3 - 2 * edge));
+      if (!patch.data[i + 3]) continue;
+      const r = patch.data[i];
+      const g = patch.data[i + 1];
+      const b = patch.data[i + 2];
+      const luma = luminance(r, g, b);
+      const adjusted = luma + clamp(luma * (exposure - 1), -42, 42) * 0.8;
+      // Preserve luminance when shifting red/blue chroma.
+      patch.data[i] = clamp(adjusted + (r - luma) + redShift, 0, 255);
+      patch.data[i + 1] = clamp(
+        adjusted + (g - luma) - (0.2126 * redShift + 0.0722 * blueShift) / 0.7152, 0, 255,
+      );
+      patch.data[i + 2] = clamp(adjusted + (b - luma) + blueShift, 0, 255);
+    }
+  }
+}
+
 function makeFacePatch(
   source: HTMLImageElement,
   sourceFace: Face,
@@ -172,40 +248,35 @@ function makeFacePatch(
     patch.height,
   );
 
-  const mask = document.createElement("canvas");
-  mask.width = patch.width;
-  mask.height = patch.height;
-  const maskContext = mask.getContext("2d");
-  if (!maskContext) throw new Error("Face swapping is unavailable in this browser.");
-  maskContext.fillStyle = "#fff";
-  maskContext.beginPath();
-  maskContext.ellipse(
-    patch.width / 2,
-    patch.height / 2,
-    patch.width * 0.47,
-    patch.height * 0.48,
-    0,
-    0,
-    Math.PI * 2,
-  );
-  maskContext.fill();
-
-  const feather = document.createElement("canvas");
-  feather.width = patch.width;
-  feather.height = patch.height;
-  const featherContext = feather.getContext("2d");
-  if (!featherContext) throw new Error("Face swapping is unavailable in this browser.");
-  featherContext.filter = `blur(${Math.max(1, Math.round(patch.width * 0.035))}px)`;
-  featherContext.drawImage(mask, 0, 0);
-  patchContext.globalCompositeOperation = "destination-in";
-  patchContext.drawImage(feather, 0, 0);
-  patchContext.globalCompositeOperation = "source-over";
-
   // Align the user's eye line to the target's eye line and replace only that
   // face-sized patch; the target hair, pose, clothing, and scene are retained.
   const x = sceneEyes.x * coverScale + sceneOffsetX;
   const y = sceneEyes.y * coverScale + sceneOffsetY;
   const rotation = eyeAngle(sceneFace, scene) - eyeAngle(sourceFace, source);
+
+  const sceneCanvas = document.createElement("canvas");
+  sceneCanvas.width = OUTPUT_WIDTH;
+  sceneCanvas.height = OUTPUT_HEIGHT;
+  const sceneContext = sceneCanvas.getContext("2d");
+  if (!sceneContext) throw new Error("Face swapping is unavailable in this browser.");
+  sceneContext.drawImage(scene, sceneOffsetX, sceneOffsetY, scene.naturalWidth * coverScale, scene.naturalHeight * coverScale);
+  // Sample the calibrated face footprint, including cover crop and automatic
+  // rotation, before painting anything. Keep this lighting reference stable
+  // while guests adjust placement, so moving toward hair/water cannot change
+  // their complexion. Correct the untouched source patch only once.
+  const reference = document.createElement("canvas");
+  reference.width = patch.width;
+  reference.height = patch.height;
+  const referenceContext = reference.getContext("2d");
+  if (!referenceContext) throw new Error("Face swapping is unavailable in this browser.");
+  const eyeOffsetY = sceneBounds.height * coverScale * 0.4;
+  referenceContext.translate(patch.width / 2, eyeOffsetY);
+  referenceContext.rotate(-rotation);
+  referenceContext.translate(-x, -y);
+  referenceContext.drawImage(sceneCanvas, 0, 0);
+  const pixels = patchContext.getImageData(0, 0, patch.width, patch.height);
+  matchFaceLighting(pixels, referenceContext.getImageData(0, 0, patch.width, patch.height));
+  patchContext.putImageData(pixels, 0, 0);
 
   return {
     render(adjustments = {}) {
@@ -225,7 +296,7 @@ function makeFacePatch(
       context.scale(placement.scale, placement.scale);
       // Only the face patch moves. Hair, clothing, body and scene stay fixed.
       // The eye center sits 0.4 face-heights down from the crop's top.
-      context.drawImage(patch, -patch.width / 2, -sceneBounds.height * coverScale * 0.4);
+      context.drawImage(patch, -patch.width / 2, -eyeOffsetY);
       context.restore();
       return output.toDataURL("image/jpeg", 0.92);
     },
