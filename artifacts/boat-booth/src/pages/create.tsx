@@ -12,7 +12,7 @@ import QRCode from "qrcode";
 import { BlinkingDotsScene } from "@/components/BlinkingDotsScene";
 import { Camera, ChevronLeft, RefreshCcw, Download, ArrowRight, Loader2, QrCode } from "lucide-react";
 import { SCENE_IMAGES } from "@/lib/scenes";
-import { preloadSegmenter } from "@/lib/offline-compositor";
+import { preloadFaceDetector } from "@/lib/offline-compositor";
 
 const SCENE_META: Record<string, { tag: string; tagBg: string; shadow: string }> = {
   "pontoon-sunset": { tag: "most picked", tagBg: "var(--bb-lime)", shadow: "#FF6B4A" },
@@ -38,10 +38,9 @@ export default function Create() {
   const { data: scenes, isLoading: loadingScenes } = useListScenes();
   const createGeneration = useCreateGeneration();
 
-  // Warm up the offline segmentation model while the guest is still picking
-  // a scene, so it's already loaded by the time they hit "looks good!".
+  // Warm up local face detection while the guest chooses a scene.
   useEffect(() => {
-    preloadSegmenter();
+    preloadFaceDetector();
   }, []);
 
   const { data: generation } = useGetGeneration(generationId || "", {
@@ -274,7 +273,7 @@ export default function Create() {
                 creating magic&hellip;
               </h2>
               <p className="bb-mono mt-2 max-w-md" style={{ fontSize: 14, color: "#3A5670" }}>
-                our AI is putting you on the water. this takes just a moment.
+                matching your face to the person in the scene.
               </p>
             </div>
           </div>

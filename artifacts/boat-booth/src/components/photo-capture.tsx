@@ -66,7 +66,7 @@ export function PhotoCapture({
       const image = new Image();
       image.src = objectUrl;
       await image.decode();
-      // Normalize uploads to a bounded JPEG for local segmentation, keeping
+      // Normalize uploads to a bounded JPEG for local face detection, keeping
       // large phone photos from exhausting browser memory.
       const scale = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight));
       const canvas = document.createElement("canvas");

@@ -7,12 +7,12 @@ import path from "node:path";
 import runtimeErrorOverlay from "@replit/vite-plugin-runtime-error-modal";
 
 const require = createRequire(import.meta.url);
-const selfieSegmentationPackage = path.dirname(
-  require.resolve("@mediapipe/selfie_segmentation"),
+const faceDetectionPackage = path.dirname(
+  require.resolve("@mediapipe/face_detection"),
 );
 const mediaPipePublicDir = path.resolve(
   import.meta.dirname,
-  "public/models/selfie-segmentation",
+  "public/models/face-detection",
 );
 const mediaPipeFiles = new Set([
   ".binarypb",
@@ -22,34 +22,32 @@ const mediaPipeFiles = new Set([
   ".wasm",
 ]);
 
-function localSelfieSegmentationAssets() {
+function localFaceDetectionAssets() {
   const copyAssets = (destination: string) => {
     fs.mkdirSync(destination, { recursive: true });
-    for (const file of fs.readdirSync(selfieSegmentationPackage)) {
+    for (const file of fs.readdirSync(faceDetectionPackage)) {
       if (!mediaPipeFiles.has(path.extname(file))) continue;
       fs.copyFileSync(
-        path.join(selfieSegmentationPackage, file),
+        path.join(faceDetectionPackage, file),
         path.join(destination, file),
       );
     }
   };
-  const removeOldBodyPixAssets = (publicRoot: string) => {
-    fs.rmSync(path.join(publicRoot, "models/bodypix"), {
-      recursive: true,
-      force: true,
-    });
+  const removeOldModelAssets = (publicRoot: string) => {
+    fs.rmSync(path.join(publicRoot, "models/bodypix"), { recursive: true, force: true });
+    fs.rmSync(path.join(publicRoot, "models/selfie-segmentation"), { recursive: true, force: true });
   };
 
   return {
-    name: "local-selfie-segmentation-assets",
+    name: "local-face-detection-assets",
     configureServer() {
-      removeOldBodyPixAssets(path.resolve(import.meta.dirname, "public"));
+      removeOldModelAssets(path.resolve(import.meta.dirname, "public"));
       copyAssets(mediaPipePublicDir);
     },
     closeBundle() {
       const builtPublicDir = path.resolve(import.meta.dirname, "dist/public");
-      removeOldBodyPixAssets(builtPublicDir);
-      copyAssets(path.join(builtPublicDir, "models/selfie-segmentation"));
+      removeOldModelAssets(builtPublicDir);
+      copyAssets(path.join(builtPublicDir, "models/face-detection"));
     },
   };
 }
@@ -61,7 +59,7 @@ export default defineConfig(async () => {
     plugins: [
       react(),
       tailwindcss(),
-      localSelfieSegmentationAssets(),
+      localFaceDetectionAssets(),
       runtimeErrorOverlay(),
       ...(process.env.NODE_ENV !== "production" && process.env.REPL_ID
         ? [

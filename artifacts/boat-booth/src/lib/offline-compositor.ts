@@ -1,34 +1,41 @@
-// Local MediaPipe selfie segmentation and canvas compositing. All model files
-// are bundled with the app; guest photos and inference never leave this device.
-import { SelfieSegmentation } from "@mediapipe/selfie_segmentation";
-import { SCENE_IMAGES } from "@/lib/scenes";
+// Swap only a face into the selected scene. Face detection, cropping, and
+// blending happen locally in the browser; guest photos are never uploaded.
+import { FaceDetection, type Detection, type Results } from "@mediapipe/face_detection";
+import { SCENE_IMAGES, SCENE_FACE_TARGETS } from "@/lib/scenes";
 
-const MODEL_BASE = `${import.meta.env.BASE_URL}models/selfie-segmentation/`;
+const MODEL_BASE = `${import.meta.env.BASE_URL}models/face-detection/`;
 const OUTPUT_WIDTH = 1200;
 const OUTPUT_HEIGHT = 900;
+const MIN_SOURCE_FACE_SIZE = 28;
 
-let segmenterPromise: Promise<SelfieSegmentation> | null = null;
+type DetectionModel = "short" | "full";
+type FaceDetectionInstance = InstanceType<typeof FaceDetection>;
+type Face = Detection;
 
-function loadSegmenter(): Promise<SelfieSegmentation> {
-  if (!segmenterPromise) {
-    segmenterPromise = (async () => {
-      const segmenter = new SelfieSegmentation({
+const detectors = new Map<DetectionModel, Promise<FaceDetectionInstance>>();
+
+function loadDetector(model: DetectionModel): Promise<FaceDetectionInstance> {
+  let detector = detectors.get(model);
+  if (!detector) {
+    detector = (async () => {
+      const instance = new FaceDetection({
         locateFile: (file) => `${MODEL_BASE}${file}`,
       });
-      segmenter.setOptions({ modelSelection: 0, selfieMode: false });
-      await segmenter.initialize();
-      return segmenter;
+      instance.setOptions({ model, minDetectionConfidence: 0.5 });
+      await instance.initialize();
+      return instance;
     })().catch((error) => {
-      segmenterPromise = null;
+      detectors.delete(model);
       throw error;
     });
+    detectors.set(model, detector);
   }
-  return segmenterPromise;
+  return detector;
 }
 
-/** Load and warm the local segmentation model while a guest chooses a scene. */
-export function preloadSegmenter(): void {
-  void loadSegmenter().catch(() => {});
+/** Load the local face detector before the guest reaches the capture step. */
+export function preloadFaceDetector(): void {
+  void loadDetector("full").catch(() => {});
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -40,24 +47,25 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-async function getSegmentationMask(image: HTMLImageElement): Promise<CanvasImageSource> {
-  const segmenter = await loadSegmenter();
+async function detectFaces(
+  image: HTMLImageElement,
+  model: DetectionModel,
+): Promise<Results["detections"]> {
+  const detector = await loadDetector(model);
   return new Promise((resolve, reject) => {
     let settled = false;
     const timeout = window.setTimeout(() => {
       if (settled) return;
       settled = true;
-      reject(new Error("Photo processing took too long. Please try again."));
-    }, 45_000);
-
-    segmenter.onResults((results) => {
+      reject(new Error("Face detection took too long. Please try again."));
+    }, 30_000);
+    detector.onResults((results) => {
       if (settled) return;
       settled = true;
       window.clearTimeout(timeout);
-      resolve(results.segmentationMask);
+      resolve(results.detections);
     });
-
-    segmenter.send({ image }).catch((error: unknown) => {
+    detector.send({ image }).catch((error: unknown) => {
       if (settled) return;
       settled = true;
       window.clearTimeout(timeout);
@@ -66,173 +74,173 @@ async function getSegmentationMask(image: HTMLImageElement): Promise<CanvasImage
   });
 }
 
-/**
- * Uses the model's soft foreground confidence (not a binary person/background
- * threshold), so anti-aliased hair and clothing edges blend more naturally.
- */
-async function cutoutPerson(image: HTMLImageElement): Promise<HTMLCanvasElement> {
-  const [segmentationMask, width, height] = [
-    await getSegmentationMask(image),
-    image.naturalWidth,
-    image.naturalHeight,
-  ];
-  const maskCanvas = document.createElement("canvas");
-  maskCanvas.width = width;
-  maskCanvas.height = height;
-  const maskContext = maskCanvas.getContext("2d", { willReadFrequently: true });
-  if (!maskContext) throw new Error("Photo processing is unavailable in this browser.");
-  maskContext.drawImage(segmentationMask, 0, 0, width, height);
-
-  const mask = maskContext.getImageData(0, 0, width, height);
-  const { data } = mask;
-  let alphaRange = 0;
-  let luminanceRange = 0;
-  let minAlpha = 255;
-  let maxAlpha = 0;
-  let minLuminance = 255;
-  let maxLuminance = 0;
-  for (let i = 0; i < data.length; i += 4) {
-    const luminance = Math.round(
-      data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114,
-    );
-    minAlpha = Math.min(minAlpha, data[i + 3]);
-    maxAlpha = Math.max(maxAlpha, data[i + 3]);
-    minLuminance = Math.min(minLuminance, luminance);
-    maxLuminance = Math.max(maxLuminance, luminance);
-  }
-  alphaRange = maxAlpha - minAlpha;
-  luminanceRange = maxLuminance - minLuminance;
-  // Depending on browser/GPU, the confidence values may arrive in alpha or
-  // grayscale color channels. Detect the channel with actual mask contrast.
-  const useAlpha = alphaRange > luminanceRange;
-
-  let minX = width;
-  let minY = height;
-  let maxX = -1;
-  let maxY = -1;
-  let foregroundPixels = 0;
-  const confidence = new Uint8ClampedArray((data.length / 4));
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      const pixel = y * width + x;
-      const offset = pixel * 4;
-      const score = useAlpha
-        ? data[offset + 3]
-        : Math.round(data[offset] * 0.299 + data[offset + 1] * 0.587 + data[offset + 2] * 0.114);
-      confidence[pixel] = score;
-      if (score < 48) continue;
-      foregroundPixels += 1;
-      minX = Math.min(minX, x);
-      minY = Math.min(minY, y);
-      maxX = Math.max(maxX, x);
-      maxY = Math.max(maxY, y);
-    }
-  }
-
-  const boundsHeight = maxY >= minY ? maxY - minY + 1 : 0;
-  const personArea = foregroundPixels / (width * height);
-  if (maxX < minX || boundsHeight / height < 0.2 || personArea < 0.025) {
-    throw new Error("Couldn't get a clear view of you. Face the camera and step closer so your head and shoulders fill the frame.");
-  }
-
-  const smoothMask = maskContext.createImageData(width, height);
-  for (let pixel = 0; pixel < confidence.length; pixel += 1) {
-    const offset = pixel * 4;
-    smoothMask.data[offset] = 255;
-    smoothMask.data[offset + 1] = 255;
-    smoothMask.data[offset + 2] = 255;
-    smoothMask.data[offset + 3] = confidence[pixel];
-  }
-  maskContext.putImageData(smoothMask, 0, 0);
-
-  // The model's native mask is soft already; a very small feather hides
-  // resampling jaggies without erasing fine hair/clothing detail.
-  const bboxSize = Math.max(maxX - minX, boundsHeight, 1);
-  const edgeFeather = Math.min(3, Math.max(1, Math.round(bboxSize * 0.002)));
-  const featheredMask = document.createElement("canvas");
-  featheredMask.width = width;
-  featheredMask.height = height;
-  const featherContext = featheredMask.getContext("2d");
-  if (!featherContext) throw new Error("Photo processing is unavailable in this browser.");
-  featherContext.filter = `blur(${edgeFeather}px)`;
-  featherContext.drawImage(maskCanvas, 0, 0);
-
-  const photoCanvas = document.createElement("canvas");
-  photoCanvas.width = width;
-  photoCanvas.height = height;
-  const photoContext = photoCanvas.getContext("2d");
-  if (!photoContext) throw new Error("Photo processing is unavailable in this browser.");
-  photoContext.drawImage(image, 0, 0);
-  photoContext.globalCompositeOperation = "destination-in";
-  photoContext.drawImage(featheredMask, 0, 0);
-
-  // Retain some shoulder room around the person while cropping background.
-  const pad = Math.round(bboxSize * 0.06);
-  const cropX = Math.max(0, minX - pad);
-  const cropY = Math.max(0, minY - pad);
-  const cropRight = Math.min(width, maxX + pad + 1);
-  const cropBottom = Math.min(height, maxY + pad + 1);
-  const cutout = document.createElement("canvas");
-  cutout.width = cropRight - cropX;
-  cutout.height = cropBottom - cropY;
-  const cutoutContext = cutout.getContext("2d");
-  if (!cutoutContext) throw new Error("Photo processing is unavailable in this browser.");
-  cutoutContext.imageSmoothingEnabled = true;
-  cutoutContext.imageSmoothingQuality = "high";
-  cutoutContext.drawImage(
-    photoCanvas, cropX, cropY, cutout.width, cutout.height,
-    0, 0, cutout.width, cutout.height,
-  );
-  return cutout;
-}
-
-function drawCover(
-  context: CanvasRenderingContext2D,
+function largestFace(
+  faces: Results["detections"],
   image: HTMLImageElement,
-  width: number,
-  height: number,
-) {
-  const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight);
-  const sourceWidth = width / scale;
-  const sourceHeight = height / scale;
-  context.drawImage(
-    image,
-    (image.naturalWidth - sourceWidth) / 2,
-    (image.naturalHeight - sourceHeight) / 2,
-    sourceWidth,
-    sourceHeight,
-    0,
-    0,
-    width,
-    height,
+  minSize: number,
+): Face | null {
+  return faces
+    .filter((face) => (
+      face.boundingBox.width * image.naturalWidth >= minSize
+      && face.boundingBox.height * image.naturalHeight >= minSize
+    ))
+    .sort((a, b) => (
+      b.boundingBox.width * b.boundingBox.height
+      - a.boundingBox.width * a.boundingBox.height
+    ))[0] ?? null;
+}
+
+function faceBounds(face: Face, image: HTMLImageElement) {
+  const box = face.boundingBox;
+  return {
+    x: (box.xCenter - box.width / 2) * image.naturalWidth,
+    y: (box.yCenter - box.height / 2) * image.naturalHeight,
+    width: box.width * image.naturalWidth,
+    height: box.height * image.naturalHeight,
+  };
+}
+
+function eyeAngle(face: Face, image: HTMLImageElement): number {
+  const [firstEye, secondEye] = face.landmarks;
+  if (!firstEye || !secondEye) return 0;
+  return Math.atan2(
+    (secondEye.y - firstEye.y) * image.naturalHeight,
+    (secondEye.x - firstEye.x) * image.naturalWidth,
   );
 }
 
-/** Locally segments a person and places them into the selected boating scene. */
-export async function generateOfflinePhoto(photoDataUrl: string, sceneId: string): Promise<string> {
-  const sceneUrl = SCENE_IMAGES[sceneId];
-  if (!sceneUrl) throw new Error("Choose a valid scene before generating your photo.");
-  const [photo, sceneImage] = await Promise.all([loadImage(photoDataUrl), loadImage(sceneUrl)]);
-  const cutout = await cutoutPerson(photo);
+function eyeCenter(face: Face, image: HTMLImageElement) {
+  const [firstEye, secondEye] = face.landmarks;
+  const bounds = faceBounds(face, image);
+  if (!firstEye || !secondEye) {
+    return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height * 0.42 };
+  }
+  return {
+    x: ((firstEye.x + secondEye.x) / 2) * image.naturalWidth,
+    y: ((firstEye.y + secondEye.y) / 2) * image.naturalHeight,
+  };
+}
+
+function makeFacePatch(
+  source: HTMLImageElement,
+  sourceFace: Face,
+  scene: HTMLImageElement,
+  sceneFace: Face,
+): HTMLCanvasElement {
+  const sourceBounds = faceBounds(sourceFace, source);
+  const sceneBounds = faceBounds(sceneFace, scene);
+  const sourceEyes = eyeCenter(sourceFace, source);
+  const sceneEyes = eyeCenter(sceneFace, scene);
+  const coverScale = Math.max(OUTPUT_WIDTH / scene.naturalWidth, OUTPUT_HEIGHT / scene.naturalHeight);
+  const sceneOffsetX = (OUTPUT_WIDTH - scene.naturalWidth * coverScale) / 2;
+  const sceneOffsetY = (OUTPUT_HEIGHT - scene.naturalHeight * coverScale) / 2;
+
+  // Crop only the face, not the head, neck, or torso. Use the eye center as
+  // the anchor so a slightly tilted selfie is aligned to the scene's face.
+  const sourceCrop = {
+    x: sourceEyes.x - sourceBounds.width * 0.5,
+    y: sourceEyes.y - sourceBounds.height * 0.4,
+    width: sourceBounds.width,
+    height: sourceBounds.height * 1.05,
+  };
+  const targetWidth = sceneBounds.width * coverScale;
+  const targetHeight = sceneBounds.height * coverScale * 1.05;
+  const patch = document.createElement("canvas");
+  patch.width = Math.max(1, Math.round(targetWidth));
+  patch.height = Math.max(1, Math.round(targetHeight));
+  const patchContext = patch.getContext("2d");
+  if (!patchContext) throw new Error("Face swapping is unavailable in this browser.");
+  patchContext.imageSmoothingEnabled = true;
+  patchContext.imageSmoothingQuality = "high";
+  patchContext.drawImage(
+    source,
+    sourceCrop.x,
+    sourceCrop.y,
+    sourceCrop.width,
+    sourceCrop.height,
+    0,
+    0,
+    patch.width,
+    patch.height,
+  );
+
+  const mask = document.createElement("canvas");
+  mask.width = patch.width;
+  mask.height = patch.height;
+  const maskContext = mask.getContext("2d");
+  if (!maskContext) throw new Error("Face swapping is unavailable in this browser.");
+  maskContext.fillStyle = "#fff";
+  maskContext.beginPath();
+  maskContext.ellipse(
+    patch.width / 2,
+    patch.height / 2,
+    patch.width * 0.47,
+    patch.height * 0.48,
+    0,
+    0,
+    Math.PI * 2,
+  );
+  maskContext.fill();
+
+  const feather = document.createElement("canvas");
+  feather.width = patch.width;
+  feather.height = patch.height;
+  const featherContext = feather.getContext("2d");
+  if (!featherContext) throw new Error("Face swapping is unavailable in this browser.");
+  featherContext.filter = `blur(${Math.max(1, Math.round(patch.width * 0.035))}px)`;
+  featherContext.drawImage(mask, 0, 0);
+  patchContext.globalCompositeOperation = "destination-in";
+  patchContext.drawImage(feather, 0, 0);
+  patchContext.globalCompositeOperation = "source-over";
+
+  // Align the user's eye line to the target's eye line and replace only that
+  // face-sized patch; the target hair, pose, clothing, and scene are retained.
+  const x = sceneEyes.x * coverScale + sceneOffsetX;
+  const y = sceneEyes.y * coverScale + sceneOffsetY;
+  const rotation = eyeAngle(sceneFace, scene) - eyeAngle(sourceFace, source);
 
   const output = document.createElement("canvas");
   output.width = OUTPUT_WIDTH;
   output.height = OUTPUT_HEIGHT;
   const context = output.getContext("2d");
-  if (!context) throw new Error("Photo processing is unavailable in this browser.");
-  context.imageSmoothingEnabled = true;
-  context.imageSmoothingQuality = "high";
-  drawCover(context, sceneImage, OUTPUT_WIDTH, OUTPUT_HEIGHT);
+  if (!context) throw new Error("Face swapping is unavailable in this browser.");
+  context.drawImage(scene, sceneOffsetX, sceneOffsetY, scene.naturalWidth * coverScale, scene.naturalHeight * coverScale);
+  context.save();
+  context.translate(x, y);
+  context.rotate(rotation);
+  // The eye center sits 0.4 face-heights down from the crop's top.
+  context.drawImage(patch, -patch.width / 2, -sceneBounds.height * coverScale * 0.4);
+  context.restore();
+  return output;
+}
 
-  const scale = Math.min(2.2, (OUTPUT_HEIGHT * 0.92) / cutout.height);
-  const drawWidth = cutout.width * scale;
-  const drawHeight = cutout.height * scale;
-  context.drawImage(
-    cutout,
-    (OUTPUT_WIDTH - drawWidth) / 2,
-    OUTPUT_HEIGHT - drawHeight,
-    drawWidth,
-    drawHeight,
-  );
-  return output.toDataURL("image/jpeg", 0.92);
+/**
+ * Crops the user's largest visible face and blends it over the marked face
+ * in the selected scene. No body segmentation or full-person overlay occurs.
+ */
+export async function generateOfflinePhoto(photoDataUrl: string, sceneId: string): Promise<string> {
+  const sceneUrl = SCENE_IMAGES[sceneId];
+  const target = SCENE_FACE_TARGETS[sceneId];
+  if (!sceneUrl || !target) throw new Error("Choose a valid scene before generating your photo.");
+  const [photo, scene] = await Promise.all([loadImage(photoDataUrl), loadImage(sceneUrl)]);
+  const sourceDetections = await detectFaces(photo, "full");
+  const sourceFace = largestFace(sourceDetections, photo, MIN_SOURCE_FACE_SIZE);
+  if (!sourceFace) {
+    throw new Error("We couldn't find a clear face in your photo. Face the camera and try again.");
+  }
+  const [x, y, width, height] = target.bounds;
+  const sceneFace: Face = {
+    boundingBox: {
+      xCenter: (x + width / 2) / scene.naturalWidth,
+      yCenter: (y + height / 2) / scene.naturalHeight,
+      width: width / scene.naturalWidth,
+      height: height / scene.naturalHeight,
+      rotation: 0,
+      rectId: 0,
+    },
+    landmarks: target.eyes.map(([eyeX, eyeY]) => ({
+      x: eyeX / scene.naturalWidth, y: eyeY / scene.naturalHeight, z: 0,
+    })),
+  };
+  return makeFacePatch(photo, sourceFace, scene, sceneFace).toDataURL("image/jpeg", 0.92);
 }

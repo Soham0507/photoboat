@@ -120,8 +120,8 @@ export function useCreateGeneration() {
         queryClientNotify(queryClient, getGetBoothStatsQueryKey());
       };
 
-      // Offline, client-side only: segment the guest out of their photo and
-      // composite them onto the scene's background image (offline-compositor.ts).
+      // Offline, client-side only: crop the guest's face and blend it onto the
+      // marked face in the selected scene (offline-compositor.ts).
       // No network request — fire and forget here, useGetGeneration's polling
       // picks up the result. downloadUrl is left unset; the result screen
       // falls back to downloading photoUrl (a data: URL) directly.
