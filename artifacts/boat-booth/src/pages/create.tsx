@@ -13,6 +13,7 @@ import { BlinkingDotsScene } from "@/components/BlinkingDotsScene";
 import { Camera, ChevronLeft, RefreshCcw, Download, ArrowRight, Loader2, QrCode } from "lucide-react";
 import { SCENE_IMAGES } from "@/lib/scenes";
 import { preloadFaceDetector } from "@/lib/offline-compositor";
+import { FacePlacementEditor } from "@/components/face-placement-editor";
 
 const SCENE_META: Record<string, { tag: string; tagBg: string; shadow: string }> = {
   "pontoon-sunset": { tag: "most picked", tagBg: "var(--bb-lime)", shadow: "#FF6B4A" },
@@ -34,6 +35,10 @@ export default function Create() {
   const [generationId, setGenerationId] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
+
+  // Adjusted full-res render from the placement editor (null = auto alignment).
+  const [adjustedUrl, setAdjustedUrl] = useState<string | null>(null);
+  const [adjustBlocked, setAdjustBlocked] = useState(false);
 
   const { data: scenes, isLoading: loadingScenes } = useListScenes();
   const createGeneration = useCreateGeneration();
@@ -85,6 +90,12 @@ export default function Create() {
       setStep("result");
     }
   }, [generation?.photoStatus, step]);
+
+  // Fresh generation -> discard any previous placement edits.
+  useEffect(() => {
+    setAdjustedUrl(null);
+    setAdjustBlocked(false);
+  }, [generationId]);
 
   const reset = () => {
     setLocation("/");
@@ -286,7 +297,13 @@ export default function Create() {
                 className="relative aspect-[4/3] overflow-hidden rounded-[28px]"
                 style={{ border: "3px solid #061A2E", boxShadow: "10px 10px 0 #FF6B4A" }}
               >
-                <img src={generation.photoUrl} alt="Your creation" className="w-full h-full object-cover" />
+                <img
+                  src={adjustedUrl ?? generation.photoUrl}
+                  alt="Your creation"
+                  className="w-full h-full object-cover transition-opacity duration-150"
+                  style={{ opacity: adjustBlocked ? 0.75 : 1 }}
+                  data-testid="img-result-preview"
+                />
               </div>
               <div className="flex flex-col gap-8">
                 <div>
@@ -302,7 +319,7 @@ export default function Create() {
                 </div>
 
                 <div className="flex flex-wrap items-start gap-6">
-                  {generation.downloadUrl ? (
+                  {generation.downloadUrl && !adjustedUrl && !adjustBlocked ? (
                     <div
                       className="flex items-center gap-4 rounded-[28px] bg-white"
                       style={{ padding: 20, border: "3px solid #061A2E", boxShadow: "6px 6px 0 #3FC6FF" }}
@@ -319,8 +336,14 @@ export default function Create() {
                     </div>
                   ) : (
                     <button
-                      onClick={() => generation.photoUrl && downloadFile(generation.photoUrl, "boat-booth-photo")}
-                      className="bb-press inline-flex items-center gap-2 rounded-full font-extrabold"
+                      onClick={() => {
+                        if (adjustBlocked) return;
+                        const url = adjustedUrl ?? generation.photoUrl;
+                        if (url) downloadFile(url, "boat-booth-photo");
+                      }}
+                      disabled={adjustBlocked}
+                      data-testid="button-download-photo"
+                      className="bb-press inline-flex items-center gap-2 rounded-full font-extrabold disabled:opacity-50 disabled:pointer-events-none"
                       style={{ padding: "16px 28px", background: "#FFFFFF", color: "#061A2E", fontSize: 17, border: "3px solid #061A2E", boxShadow: "5px 5px 0 #061A2E" }}
                     >
                       <Download className="w-5 h-5" /> download photo
@@ -330,6 +353,14 @@ export default function Create() {
                     i&apos;m done, next guest &#8594;
                   </button>
                 </div>
+                {generation.facePreview && (
+                  <FacePlacementEditor
+                    key={generation.id}
+                    facePreview={generation.facePreview}
+                    onPreviewChange={setAdjustedUrl}
+                    onErrorChange={setAdjustBlocked}
+                  />
+                )}
                 {downloadError && <p role="alert" className="text-red-700">{downloadError}</p>}
               </div>
             </div>

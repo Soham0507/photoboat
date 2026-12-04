@@ -2,6 +2,14 @@
 // blending happen locally in the browser; guest photos are never uploaded.
 import { FaceDetection, type Detection, type Results } from "@mediapipe/face_detection";
 import { SCENE_IMAGES, SCENE_FACE_TARGETS } from "@/lib/scenes";
+import { normalizeFaceAdjustments, type FaceAdjustments } from "./face-placement";
+
+export { DEFAULT_FACE_ADJUSTMENTS, type FaceAdjustments } from "./face-placement";
+
+export interface PreparedFacePhoto {
+  /** Repaint from the untouched scene and face crop, never a prior JPEG. */
+  render(adjustments?: Partial<FaceAdjustments>): string;
+}
 
 const MODEL_BASE = `${import.meta.env.BASE_URL}models/face-detection/`;
 const OUTPUT_WIDTH = 1200;
@@ -126,7 +134,7 @@ function makeFacePatch(
   sourceFace: Face,
   scene: HTMLImageElement,
   sceneFace: Face,
-): HTMLCanvasElement {
+): PreparedFacePhoto {
   const sourceBounds = faceBounds(sourceFace, source);
   const sceneBounds = faceBounds(sceneFace, scene);
   const sourceEyes = eyeCenter(sourceFace, source);
@@ -199,26 +207,36 @@ function makeFacePatch(
   const y = sceneEyes.y * coverScale + sceneOffsetY;
   const rotation = eyeAngle(sceneFace, scene) - eyeAngle(sourceFace, source);
 
-  const output = document.createElement("canvas");
-  output.width = OUTPUT_WIDTH;
-  output.height = OUTPUT_HEIGHT;
-  const context = output.getContext("2d");
-  if (!context) throw new Error("Face swapping is unavailable in this browser.");
-  context.drawImage(scene, sceneOffsetX, sceneOffsetY, scene.naturalWidth * coverScale, scene.naturalHeight * coverScale);
-  context.save();
-  context.translate(x, y);
-  context.rotate(rotation);
-  // The eye center sits 0.4 face-heights down from the crop's top.
-  context.drawImage(patch, -patch.width / 2, -sceneBounds.height * coverScale * 0.4);
-  context.restore();
-  return output;
+  return {
+    render(adjustments = {}) {
+      const placement = normalizeFaceAdjustments(adjustments);
+      const output = document.createElement("canvas");
+      output.width = OUTPUT_WIDTH;
+      output.height = OUTPUT_HEIGHT;
+      const context = output.getContext("2d");
+      if (!context) throw new Error("Face swapping is unavailable in this browser.");
+      context.drawImage(scene, sceneOffsetX, sceneOffsetY, scene.naturalWidth * coverScale, scene.naturalHeight * coverScale);
+      context.save();
+      context.translate(
+        x + placement.offsetX * targetWidth,
+        y + placement.offsetY * targetHeight,
+      );
+      context.rotate(rotation + placement.rotation * Math.PI / 180);
+      context.scale(placement.scale, placement.scale);
+      // Only the face patch moves. Hair, clothing, body and scene stay fixed.
+      // The eye center sits 0.4 face-heights down from the crop's top.
+      context.drawImage(patch, -patch.width / 2, -sceneBounds.height * coverScale * 0.4);
+      context.restore();
+      return output.toDataURL("image/jpeg", 0.92);
+    },
+  };
 }
 
 /**
  * Crops the user's largest visible face and blends it over the marked face
  * in the selected scene. No body segmentation or full-person overlay occurs.
  */
-export async function generateOfflinePhoto(photoDataUrl: string, sceneId: string): Promise<string> {
+export async function prepareOfflinePhoto(photoDataUrl: string, sceneId: string): Promise<PreparedFacePhoto> {
   const sceneUrl = SCENE_IMAGES[sceneId];
   const target = SCENE_FACE_TARGETS[sceneId];
   if (!sceneUrl || !target) throw new Error("Choose a valid scene before generating your photo.");
@@ -242,5 +260,10 @@ export async function generateOfflinePhoto(photoDataUrl: string, sceneId: string
       x: eyeX / scene.naturalWidth, y: eyeY / scene.naturalHeight, z: 0,
     })),
   };
-  return makeFacePatch(photo, sourceFace, scene, sceneFace).toDataURL("image/jpeg", 0.92);
+  return makeFacePatch(photo, sourceFace, scene, sceneFace);
+}
+
+/** Compatibility wrapper for callers that only need automatic placement. */
+export async function generateOfflinePhoto(photoDataUrl: string, sceneId: string): Promise<string> {
+  return (await prepareOfflinePhoto(photoDataUrl, sceneId)).render();
 }

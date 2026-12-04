@@ -9,7 +9,7 @@
 // venues with no internet connection, so there's no server call here at all,
 // unlike the earlier xAI-backed version.
 import { useMutation, useQuery, useQueryClient, type UseQueryOptions } from "@tanstack/react-query";
-import { generateOfflinePhoto } from "@/lib/offline-compositor";
+import { prepareOfflinePhoto, type PreparedFacePhoto } from "@/lib/offline-compositor";
 
 export interface Scene {
   id: string;
@@ -26,6 +26,8 @@ export interface Generation {
   sceneName: string;
   photoStatus: GenerationStatus;
   photoUrl: string | null;
+  /** Device-local renderer retaining the original crop for nondestructive edits. */
+  facePreview?: PreparedFacePhoto;
   /** Short, scannable URL a phone can fetch the full-res photo from. */
   downloadUrl?: string;
   error?: string;
@@ -127,11 +129,12 @@ export function useCreateGeneration() {
       // falls back to downloading photoUrl (a data: URL) directly.
       (async () => {
         try {
-          const photoUrl = await generateOfflinePhoto(data.photoBase64, data.sceneId);
+          const facePreview = await prepareOfflinePhoto(data.photoBase64, data.sceneId);
+          const photoUrl = facePreview.render();
 
           const g = generations.get(id);
           if (!g) return;
-          generations.set(id, { ...g, photoStatus: "ready", photoUrl });
+          generations.set(id, { ...g, photoStatus: "ready", photoUrl, facePreview });
         } catch (err) {
           const g = generations.get(id);
           if (!g) return;
