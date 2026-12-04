@@ -1,8 +1,58 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import runtimeErrorOverlay from "@replit/vite-plugin-runtime-error-modal";
+
+const require = createRequire(import.meta.url);
+const selfieSegmentationPackage = path.dirname(
+  require.resolve("@mediapipe/selfie_segmentation"),
+);
+const mediaPipePublicDir = path.resolve(
+  import.meta.dirname,
+  "public/models/selfie-segmentation",
+);
+const mediaPipeFiles = new Set([
+  ".binarypb",
+  ".data",
+  ".js",
+  ".tflite",
+  ".wasm",
+]);
+
+function localSelfieSegmentationAssets() {
+  const copyAssets = (destination: string) => {
+    fs.mkdirSync(destination, { recursive: true });
+    for (const file of fs.readdirSync(selfieSegmentationPackage)) {
+      if (!mediaPipeFiles.has(path.extname(file))) continue;
+      fs.copyFileSync(
+        path.join(selfieSegmentationPackage, file),
+        path.join(destination, file),
+      );
+    }
+  };
+  const removeOldBodyPixAssets = (publicRoot: string) => {
+    fs.rmSync(path.join(publicRoot, "models/bodypix"), {
+      recursive: true,
+      force: true,
+    });
+  };
+
+  return {
+    name: "local-selfie-segmentation-assets",
+    configureServer() {
+      removeOldBodyPixAssets(path.resolve(import.meta.dirname, "public"));
+      copyAssets(mediaPipePublicDir);
+    },
+    closeBundle() {
+      const builtPublicDir = path.resolve(import.meta.dirname, "dist/public");
+      removeOldBodyPixAssets(builtPublicDir);
+      copyAssets(path.join(builtPublicDir, "models/selfie-segmentation"));
+    },
+  };
+}
 
 export default defineConfig(async () => {
   const port = Number(process.env.PORT);
@@ -11,6 +61,7 @@ export default defineConfig(async () => {
     plugins: [
       react(),
       tailwindcss(),
+      localSelfieSegmentationAssets(),
       runtimeErrorOverlay(),
       ...(process.env.NODE_ENV !== "production" && process.env.REPL_ID
         ? [

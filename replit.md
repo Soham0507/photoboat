@@ -6,14 +6,18 @@ selfie or upload a photo, and download a locally composited photo.
 ## Current photo-generation decision
 
 - The user chose the complete update from `Soham0507/photoboat`, including
-  offline client-side generation rather than xAI.
-- **Why:** The user explicitly selected “Everything including offline generation.”
-- **How to apply:** Preserve local BodyPix person segmentation and canvas
-  compositing. Do not restore paid image generation or promise phone QR
-  downloads without a new request.
-- Model weights are bundled under `public/models/bodypix`; generation does not
-  upload guest photos or call xAI. The page, model, and scene assets must load
-  before local processing can run; this is not an installable offline PWA.
+  offline client-side generation rather than xAI, then chose a cleaner offline
+  cutout.
+- **Why:** The user explicitly selected “Everything including offline
+  generation” and “Cleaner cutout, still offline.”
+- **How to apply:** Keep MediaPipe Selfie Segmentation with its soft confidence
+  mask and canvas compositing. Do not restore paid image generation or promise
+  phone QR downloads without a new request.
+- MediaPipe WASM/model files are copied from the package into
+  `public/models/selfie-segmentation` by the Vite config, so runtime inference
+  has no CDN dependency. Generation does not upload guest photos or call xAI.
+  The app page, model, fonts, and scene assets must load before local processing
+  can run; this is not an installable offline PWA.
 - Results and history are in browser memory. Reloading clears them, so guests
   must download their photo before leaving or refreshing.
 - Phone QR download is unavailable in this version: a browser-local data URL
