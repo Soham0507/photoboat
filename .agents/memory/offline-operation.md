@@ -6,6 +6,8 @@ description: The booth must be usable where there is no internet.
 Users will use the booth in complete offline mode.
 Guests should scan a QR code displayed on the client's laptop and use their
 own phone's internet to retrieve the photo.
+The user ruled out briefly connecting the laptop to a mobile hotspot; the
+laptop must stay completely offline.
 
 **Why:** The user explicitly stated that users will be using this in complete
 offline mode.
