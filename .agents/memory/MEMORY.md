@@ -1,2 +1,3 @@
 - [Code generation contracts](codegen-contracts.md) — use named request schemas to avoid split TypeScript/Zod export collisions.
 - [MediaPipe browser runtime](mediapipe-browser-runtime.md) — reuse one face detector; concurrent WASM instances conflict.
+- [Complete offline operation](offline-operation.md) — users will operate the booth without internet; local processing alone is insufficient.

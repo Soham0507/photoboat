@@ -1,0 +1,13 @@
+---
+name: Complete offline booth operation
+description: The booth must be usable where there is no internet.
+---
+
+Users will use the booth in complete offline mode.
+
+**Why:** The user explicitly stated that users will be using this in complete
+offline mode.
+
+**How to apply:** Treat opening and reopening the booth without internet as
+part of the requirement, not just on-device face processing after online loading.
+Do not describe local photo processing alone as complete offline readiness.
