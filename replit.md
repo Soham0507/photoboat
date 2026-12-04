@@ -20,6 +20,12 @@ selfie or upload a photo, and download a locally composited photo.
   uploaded or sent to xAI.
   The app page, model, fonts, and scene assets must load before local processing
   can run; this is not an installable offline PWA.
+- The Create page warms the model with an initial frame and retains all six
+  scene images before showing its offline-processing readiness message. This
+  readiness applies to the current open tab, not offline reopening of the site.
+- Booth queries and mutations operate on local memory/Canvas. They must run
+  even when the browser reports no internet; do not apply online-only request
+  defaults to these operations.
 - Results and history are in browser memory. Reloading clears them, so guests
   must download their photo before leaving or refreshing.
 - Phone QR download is unavailable in this version: a browser-local data URL

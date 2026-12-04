@@ -47,6 +47,7 @@ function compositorFixture(detections = [{
   landmarks: [{ x: 0.45, y: 0.45 }, { x: 0.55, y: 0.45 }],
 }]) {
   let detectionCount = 0;
+  let warmupCount = 0;
   const images = [];
   class FakeImage {
     naturalWidth = 1200;
@@ -61,8 +62,14 @@ function compositorFixture(detections = [{
     setOptions() {}
     async initialize() {}
     onResults(callback) { this.callback = callback; }
-    async send() {
-      detectionCount++;
+    async send({ image }) {
+      if (image instanceof FakeImage) {
+        detectionCount++;
+      } else {
+        assert.equal(image.width, 32);
+        assert.equal(image.height, 32);
+        warmupCount++;
+      }
       this.callback({ detections });
     }
   }
@@ -95,8 +102,24 @@ function compositorFixture(detections = [{
       },
     },
   });
-  return { api, images, detectionCount: () => detectionCount };
+  return { api, images, detectionCount: () => detectionCount, warmupCount: () => warmupCount };
 }
+
+test("offline preparation warms the model and retains scenes but not guest photos", async () => {
+  const fixture = compositorFixture();
+  await fixture.api.prepareOfflineAssets();
+  await fixture.api.prepareOfflineAssets();
+  assert.equal(fixture.warmupCount(), 1);
+  assert.equal(fixture.detectionCount(), 0);
+  assert.deepEqual(fixture.images.map((image) => image.original), ["/scene.jpg"]);
+
+  await fixture.api.prepareOfflinePhoto("data:guest-one", "scene");
+  await fixture.api.prepareOfflinePhoto("data:guest-two", "scene");
+  assert.equal(fixture.warmupCount(), 1);
+  assert.equal(fixture.detectionCount(), 2);
+  assert.deepEqual(fixture.images.map((image) => image.original),
+    ["/scene.jpg", "data:guest-one", "data:guest-two"]);
+});
 
 test("preview moves, scales and rotates only the face, without repeating detection", async () => {
   const fixture = compositorFixture();

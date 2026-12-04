@@ -21,6 +21,7 @@ type FaceDetectionInstance = InstanceType<typeof FaceDetection>;
 type Face = Detection;
 
 const detectors = new Map<DetectionModel, Promise<FaceDetectionInstance>>();
+const sceneImages = new Map<string, Promise<HTMLImageElement>>();
 
 function loadDetector(model: DetectionModel): Promise<FaceDetectionInstance> {
   let detector = detectors.get(model);
@@ -31,6 +32,13 @@ function loadDetector(model: DetectionModel): Promise<FaceDetectionInstance> {
       });
       instance.setOptions({ model, minDetectionConfidence: 0.5 });
       await instance.initialize();
+      // MediaPipe applies some model options lazily on the first frame.
+      // Complete that step while preparing, not after the guest disconnects.
+      const warmup = document.createElement("canvas");
+      warmup.width = 32;
+      warmup.height = 32;
+      instance.onResults(() => {});
+      await instance.send({ image: warmup });
       return instance;
     })().catch((error) => {
       detectors.delete(model);
@@ -41,9 +49,27 @@ function loadDetector(model: DetectionModel): Promise<FaceDetectionInstance> {
   return detector;
 }
 
-/** Load the local face detector before the guest reaches the capture step. */
-export function preloadFaceDetector(): void {
-  void loadDetector("full").catch(() => {});
+/** Keep fixed assets in this tab; never cache guest uploads or output photos. */
+function loadSceneImage(sceneId: string): Promise<HTMLImageElement> {
+  const sceneUrl = SCENE_IMAGES[sceneId];
+  if (!sceneUrl) return Promise.reject(new Error("Choose a valid boating scene."));
+  let image = sceneImages.get(sceneId);
+  if (!image) {
+    image = loadImage(sceneUrl).catch((error) => {
+      sceneImages.delete(sceneId);
+      throw error;
+    });
+    sceneImages.set(sceneId, image);
+  }
+  return image;
+}
+
+/** Resolves only after every scene and the initialized local model are ready. */
+export async function prepareOfflineAssets(): Promise<void> {
+  await Promise.all([
+    loadDetector("full"),
+    ...Object.keys(SCENE_IMAGES).map(loadSceneImage),
+  ]);
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -311,7 +337,7 @@ export async function prepareOfflinePhoto(photoDataUrl: string, sceneId: string)
   const sceneUrl = SCENE_IMAGES[sceneId];
   const target = SCENE_FACE_TARGETS[sceneId];
   if (!sceneUrl || !target) throw new Error("Choose a valid scene before generating your photo.");
-  const [photo, scene] = await Promise.all([loadImage(photoDataUrl), loadImage(sceneUrl)]);
+  const [photo, scene] = await Promise.all([loadImage(photoDataUrl), loadSceneImage(sceneId)]);
   const sourceDetections = await detectFaces(photo, "full");
   const sourceFace = largestFace(sourceDetections, photo, MIN_SOURCE_FACE_SIZE);
   if (!sourceFace) {

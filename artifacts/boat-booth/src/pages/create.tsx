@@ -12,7 +12,7 @@ import QRCode from "qrcode";
 import { BlinkingDotsScene } from "@/components/BlinkingDotsScene";
 import { Camera, ChevronLeft, RefreshCcw, Download, ArrowRight, Loader2, QrCode } from "lucide-react";
 import { SCENE_IMAGES } from "@/lib/scenes";
-import { preloadFaceDetector } from "@/lib/offline-compositor";
+import { prepareOfflineAssets } from "@/lib/offline-compositor";
 import { FacePlacementEditor } from "@/components/face-placement-editor";
 
 const SCENE_META: Record<string, { tag: string; tagBg: string; shadow: string }> = {
@@ -35,6 +35,7 @@ export default function Create() {
   const [generationId, setGenerationId] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [offlineAssets, setOfflineAssets] = useState<"loading" | "ready" | "failed">("loading");
 
   // Adjusted full-res render from the placement editor (null = auto alignment).
   const [adjustedUrl, setAdjustedUrl] = useState<string | null>(null);
@@ -43,9 +44,13 @@ export default function Create() {
   const { data: scenes, isLoading: loadingScenes } = useListScenes();
   const createGeneration = useCreateGeneration();
 
-  // Warm up local face detection while the guest chooses a scene.
   useEffect(() => {
-    preloadFaceDetector();
+    let active = true;
+    void prepareOfflineAssets().then(
+      () => { if (active) setOfflineAssets("ready"); },
+      () => { if (active) setOfflineAssets("failed"); },
+    );
+    return () => { active = false; };
   }, []);
 
   const { data: generation } = useGetGeneration(generationId || "", {
@@ -138,6 +143,18 @@ export default function Create() {
       </header>
 
       <main className="flex-1 flex flex-col items-center justify-center p-6 pt-28 pb-16 max-w-7xl mx-auto w-full relative">
+        <p
+          role="status"
+          aria-live="polite"
+          className="bb-mono mb-5 max-w-2xl text-center text-sm"
+          style={{ color: offlineAssets === "failed" ? "#9F2020" : "#3A5670" }}
+        >
+          {offlineAssets === "ready"
+            ? "ready to process photos offline in this open tab."
+            : offlineAssets === "loading"
+              ? "preparing the local model and all six scenes for offline processing…"
+              : "offline files could not load. use a local installation, or reconnect and reload before going offline."}
+        </p>
         {step === "scene" && (
           <div className="w-full animate-in fade-in slide-in-from-bottom-8">
             <div className="text-center mb-12">

@@ -1,5 +1,19 @@
 # Face lighting regression checks
 
+## Offline execution regressions
+
+Run `pnpm --filter @workspace/boat-booth test` for local query/mutation and
+face-placement checks. The offline query test sets the real query library's
+online state to false and checks scene queries, processing, result queries,
+and repeated processing without an online event. The asset-preparation test
+checks that model warmup happens once, scene images are retained, and guest
+uploads are not added to the scene cache.
+
+These tests cover processing in a loaded tab, not offline site installation
+or startup after a browser/laptop restart.
+
+## Lighting comparisons
+
 Run from the workspace root:
 
 ```sh
