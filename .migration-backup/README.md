@@ -1,8 +1,20 @@
 # Boat Booth
 
 An interactive photo booth experience: pick a boat scene, snap a photo, and
-get placed into it by AI. Built with React, Vite, Tailwind CSS v4, and
-xAI's Grok Imagine image-edit API.
+get placed into it. Built with React, Vite, and Tailwind CSS v4.
+
+Generation runs **entirely offline, client-side** — the booth runs at venues
+with no internet connection. `artifacts/boat-booth/src/lib/offline-compositor.ts`
+detects the guest's face with MediaPipe Face Detection (model weights bundled
+locally under `public/models/face-detection/`, not fetched from a CDN), crops
+and color/lighting-matches just that face patch, and blends it onto the
+marked face already in the chosen scene's background photo — the existing
+scene body, pose, and clothing stay intact. Placement, scale, and rotation
+can be nondestructively adjusted afterward via a live preview
+(`src/components/face-placement-editor.tsx`) without re-running detection. No
+network request is made anywhere in that pipeline. (An earlier version called
+xAI's Grok Imagine API for a photorealistic AI blend — that needed internet
+and has been replaced by this on-device face-swap approach.)
 
 ## Project structure
 
@@ -13,25 +25,17 @@ xAI's Grok Imagine image-edit API.
 └── pnpm-workspace.yaml     # Workspace + dependency catalog
 ```
 
-`artifacts/boat-booth` is a pnpm workspace package. There is no separate
-backend service — `artifacts/boat-booth/vite.config.ts` runs a small
-server-side proxy inside the Vite dev server itself, handling:
-
-- `POST /api/generate-photo` — calls xAI's Grok Imagine API to place the
-  captured photo into the chosen scene (keeps the API key server-side only).
-- `GET /api/photos/:id.png` — serves a generated photo by a short id, used
-  by the QR code on the result screen so guests can download it from their
-  own phone.
+`artifacts/boat-booth` is a pnpm workspace package with no backend service at
+all — generation happens in the browser.
 
 `artifacts/boat-booth/src/stub-api-client.tsx` is a local in-memory
 implementation of the `@workspace/api-client-react` package (aliased in
-`vite.config.ts`), standing in for a real backend service.
+`vite.config.ts`), standing in for scenes/stats/generation-history storage.
 
 ## Prerequisites
 
 - Node.js 20+
 - [pnpm](https://pnpm.io/) (the `preinstall` script enforces this)
-- An [xAI API key](https://x.ai/) with access to the Grok Imagine models
 
 ## Setup
 
@@ -39,30 +43,26 @@ implementation of the `@workspace/api-client-react` package (aliased in
 pnpm install
 ```
 
-Then add your xAI API key:
-
-```bash
-# artifacts/boat-booth/.env
-XAI_API_KEY=your-key-here
-```
-
-This file is gitignored and is only ever read by the dev server process —
-the key is never sent to the browser.
-
 ## Running
 
 ```bash
 pnpm --filter @workspace/boat-booth run dev
 ```
 
-The dev server prints both a `Local` and a `Network` URL. Open the booth
-screen via the **Network** address (not `localhost`) if you want the QR
-code on the result screen to be scannable from a phone on the same Wi-Fi —
-the download URL is built from that address.
+The dev server prints both a `Local` and a `Network` URL — open the booth
+screen via the **Network** address if guests on the same local Wi-Fi need to
+reach it from their phones. No internet uplink is required for any of this;
+only the local network.
 
 ## Notes
 
-- Without `XAI_API_KEY` set, photo generation will fail with a clear error
-  (shown in the UI with a retry option) rather than silently doing nothing.
 - `attached_assets/` holds the three scene photos (pontoon sunset,
   wakesurfing, bass fishing) referenced via the `@assets` Vite alias.
+- `public/models/face-detection/` holds the MediaPipe Face Detection model
+  weights, copied in by a Vite plugin (`localFaceDetectionAssets` in
+  `vite.config.ts`) so the first photo doesn't fetch anything externally.
+- The result screen's "scan to download" QR code only appears when a
+  generation has a `downloadUrl` (i.e. a real backend hosting the photo at a
+  short URL); since this offline build has none, guests instead get a
+  "Download Photo" button that saves the composited image straight from the
+  browser.
