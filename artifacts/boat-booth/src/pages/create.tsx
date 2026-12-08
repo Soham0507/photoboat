@@ -150,7 +150,7 @@ export default function Create() {
                       className="bb-tilt group text-left flex flex-col overflow-hidden rounded-[28px] bg-white"
                       style={{ border: "3px solid #061A2E", boxShadow: `8px 8px 0 ${meta.shadow}` }}
                     >
-                      <div className="relative h-[300px] w-full overflow-hidden">
+                      <div className="relative w-full overflow-hidden" style={{ height: "clamp(180px, 45vw, 300px)" }}>
                         <img
                           src={SCENE_IMAGES[scene.id]}
                           alt={scene.name}
@@ -164,11 +164,11 @@ export default function Create() {
                           {meta.tag}
                         </span>
                       </div>
-                      <div className="flex flex-col gap-2" style={{ padding: "22px 24px 26px" }}>
-                        <h3 className="m-0 font-extrabold lowercase" style={{ fontSize: 28, letterSpacing: "-0.03em" }}>
+                      <div className="flex flex-col gap-2" style={{ padding: "clamp(14px, 4vw, 22px) clamp(16px, 4.5vw, 24px) clamp(16px, 4.5vw, 26px)" }}>
+                        <h3 className="m-0 font-extrabold lowercase" style={{ fontSize: "clamp(20px, 5vw, 28px)", letterSpacing: "-0.03em" }}>
                           {scene.name}
                         </h3>
-                        <p className="m-0" style={{ fontSize: 16, color: "#3A5670" }}>
+                        <p className="m-0" style={{ fontSize: "clamp(14px, 3.5vw, 16px)", color: "#3A5670" }}>
                           {scene.tagline}
                         </p>
                         {scene.description && (
@@ -295,15 +295,15 @@ export default function Create() {
                 <div className="flex flex-wrap items-start gap-6">
                   {generation.downloadUrl ? (
                     <div
-                      className="flex items-center gap-4 rounded-[28px] bg-white"
-                      style={{ padding: 20, border: "3px solid #061A2E", boxShadow: "6px 6px 0 #3FC6FF" }}
+                      className="flex items-center gap-3 sm:gap-4 rounded-[28px] bg-white"
+                      style={{ padding: "clamp(12px, 3vw, 20px)", border: "3px solid #061A2E", boxShadow: "6px 6px 0 #3FC6FF" }}
                     >
                       <PhotoQrCode url={generation.downloadUrl} />
-                      <div className="max-w-[180px]">
-                        <p className="m-0 font-extrabold flex items-center gap-2" style={{ fontSize: 16 }}>
-                          <QrCode className="w-5 h-5" style={{ color: "#FF6B4A" }} /> scan to download
+                      <div className="max-w-[150px] sm:max-w-[180px]">
+                        <p className="m-0 font-extrabold flex items-center gap-2" style={{ fontSize: "clamp(13px, 3.3vw, 16px)" }}>
+                          <QrCode className="w-5 h-5 shrink-0" style={{ color: "#FF6B4A" }} /> scan to download
                         </p>
-                        <p className="bb-mono m-0 mt-1.5" style={{ fontSize: 12, color: "#3A5670" }}>
+                        <p className="bb-mono m-0 mt-1.5" style={{ fontSize: "clamp(10px, 2.8vw, 12px)", color: "#3A5670" }}>
                           Point your phone's camera at the code to save your photo.
                         </p>
                       </div>
@@ -370,11 +370,20 @@ function PhotoQrCode({ url }: { url: string }) {
     };
   }, [url]);
 
+  const qrSize = "clamp(110px, 28vw, 200px)";
+
   if (!qrDataUrl) {
-    return <div className="w-[200px] h-[200px] rounded-2xl animate-pulse" style={{ background: "#F2FBFF", border: "2px solid #061A2E" }} />;
+    return <div className="shrink-0 rounded-2xl animate-pulse" style={{ width: qrSize, height: qrSize, background: "#F2FBFF", border: "2px solid #061A2E" }} />;
   }
 
-  return <img src={qrDataUrl} alt="Scan to download your photo" className="w-[200px] h-[200px]" style={{ background: "#ffffff", imageRendering: "pixelated" }} />;
+  return (
+    <img
+      src={qrDataUrl}
+      alt="Scan to download your photo"
+      className="shrink-0"
+      style={{ width: qrSize, height: qrSize, background: "#ffffff", imageRendering: "pixelated" }}
+    />
+  );
 }
 
 // Subcomponent for Webcam
@@ -523,7 +532,10 @@ function WebcamCapture({
 
           {countdown !== null ? (
             <div className="absolute inset-0 flex items-center justify-center bg-black/40 backdrop-blur-sm z-20">
-              <span className="text-[15rem] font-black text-white drop-shadow-2xl animate-in zoom-in duration-300">
+              <span
+                className="font-black text-white drop-shadow-2xl animate-in zoom-in duration-300"
+                style={{ fontSize: "clamp(5rem, 30vw, 15rem)" }}
+              >
                 {countdown}
               </span>
             </div>

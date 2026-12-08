@@ -239,9 +239,9 @@ export default function Home() {
   const albumPhotos = (recentGenerations ?? []).slice(0, 3);
   const albumRotations = ["-8deg", "5deg", "-2deg"];
   const albumOffsets = [
-    { left: "4%", top: 40, z: 1 },
-    { left: "32%", top: 0, z: 2 },
-    { left: "18%", top: 190, z: 3 },
+    { left: "4%", top: "9%", z: 1 },
+    { left: "32%", top: "0%", z: 2 },
+    { left: "18%", top: "43%", z: 3 },
   ];
 
   return (
@@ -252,11 +252,15 @@ export default function Home() {
     >
       {/* ===== HERO ===== */}
       <section
-        className="relative px-6 pb-[220px] pt-7 overflow-hidden"
-        style={{ minHeight: 900, background: "linear-gradient(180deg, #A8E6FF 0%, #D6F3FF 40%, #FFF4E2 100%)" }}
+        className="relative px-6 pt-7 overflow-hidden"
+        style={{
+          minHeight: "clamp(560px, 115vw, 900px)",
+          paddingBottom: "clamp(100px, 20vw, 220px)",
+          background: "linear-gradient(180deg, #A8E6FF 0%, #D6F3FF 40%, #FFF4E2 100%)",
+        }}
       >
         <SunObj className="bb-hide-sm" size={130} style={{ right: "20%", top: 110 }} />
-        <RingObj style={{ left: "5%", top: 190 }} size={190} />
+        <RingObj className="bb-hide-sm" style={{ left: "5%", top: 190 }} size={190} />
         <BallObj className="bb-hide-sm" size={150} style={{ right: "6%", top: 250 }} />
         <BuoyObj className="bb-hide-sm" style={{ left: "13%", bottom: 190 }} />
         <ShadesObj className="bb-hide-sm" style={{ right: "12%", bottom: 250 }} />
@@ -272,45 +276,45 @@ export default function Home() {
 
         {/* nav */}
         <nav
-          className="relative z-[3] mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-4 rounded-full py-3 pl-[18px] pr-3"
+          className="relative z-[3] mx-auto flex max-w-[1200px] items-center justify-between gap-2 rounded-full py-2 pl-3 pr-2 sm:gap-4 sm:py-3 sm:pl-[18px] sm:pr-3"
           style={{ background: "rgba(255,255,255,.75)", border: "2px solid #061A2E", boxShadow: "4px 4px 0 #061A2E" }}
         >
-          <a href="#top" className="flex items-center gap-2.5 no-underline" style={{ color: "#061A2E" }}>
+          <a href="#top" className="flex min-w-0 items-center gap-2 no-underline sm:gap-2.5" style={{ color: "#061A2E" }}>
             {brand.logoUrl ? (
               <img
                 src={brand.logoUrl}
                 alt={brand.brandName}
-                className="rounded-full object-contain"
+                className="shrink-0 rounded-full object-contain"
                 style={{ width: brand.logoSize, height: brand.logoSize }}
               />
             ) : (
               <span
                 aria-hidden="true"
-                className="inline-block rounded-full"
+                className="inline-block shrink-0 rounded-full"
                 style={{
-                  width: 38,
-                  height: 38,
+                  width: "clamp(26px, 7vw, 38px)",
+                  height: "clamp(26px, 7vw, 38px)",
                   background: "conic-gradient(#FF6B4A 0 25%, #FFE1D6 0 50%, #FF6B4A 0 75%, #FFE1D6 0)",
                   WebkitMask: "radial-gradient(circle, transparent 34%, #000 35%)",
                   mask: "radial-gradient(circle, transparent 34%, #000 35%)",
                 }}
               />
             )}
-            <span className="font-extrabold tracking-tight" style={{ fontSize: 24 }}>
+            <span className="truncate font-extrabold tracking-tight" style={{ fontSize: "clamp(15px, 4vw, 24px)" }}>
               {brand.brandName}
             </span>
           </a>
-          <div className="flex flex-wrap items-center gap-5">
-            <a href="#scenes" className="bb-mono no-underline" style={{ fontSize: 14, color: "#061A2E" }}>
+          <div className="flex shrink-0 items-center gap-3 sm:gap-5">
+            <a href="#scenes" className="hidden bb-mono no-underline sm:inline" style={{ fontSize: 14, color: "#061A2E" }}>
               scenes
             </a>
-            <a href="#how" className="bb-mono no-underline" style={{ fontSize: 14, color: "#061A2E" }}>
+            <a href="#how" className="hidden bb-mono no-underline sm:inline" style={{ fontSize: 14, color: "#061A2E" }}>
               how it works
             </a>
             <Link
               href="/create"
-              className="bb-press rounded-full px-[22px] py-3 font-extrabold no-underline"
-              style={{ background: "var(--bb-lime)", color: "#061A2E", fontSize: 16, border: "2px solid #061A2E", boxShadow: "4px 4px 0 #FF6B4A" }}
+              className="bb-press whitespace-nowrap rounded-full px-3.5 py-2 font-extrabold no-underline sm:px-[22px] sm:py-3"
+              style={{ background: "var(--bb-lime)", color: "#061A2E", fontSize: "clamp(13px, 3.2vw, 16px)", border: "2px solid #061A2E", boxShadow: "4px 4px 0 #FF6B4A" }}
             >
               start now
             </Link>
@@ -318,7 +322,10 @@ export default function Home() {
         </nav>
 
         {/* hero copy */}
-        <div className="relative z-[2] mx-auto flex max-w-[1000px] flex-col items-center gap-7 pt-[110px] text-center">
+        <div
+          className="relative z-[2] mx-auto flex max-w-[1000px] flex-col items-center gap-7 text-center"
+          style={{ paddingTop: "clamp(60px, 10vw, 110px)" }}
+        >
           <span
             className="bb-mono rounded-full"
             style={{
@@ -349,18 +356,18 @@ export default function Home() {
           <div className="flex flex-wrap items-center justify-center gap-[18px]">
             <Link
               href="/create"
-              className="bb-press inline-flex items-center gap-3.5 rounded-full font-extrabold no-underline"
+              className="bb-press inline-flex items-center gap-2.5 sm:gap-3.5 rounded-full font-extrabold no-underline"
               style={{
-                padding: "22px 34px",
+                padding: "clamp(14px, 3.5vw, 22px) clamp(20px, 6vw, 34px)",
                 background: "var(--bb-lime)",
                 color: "#061A2E",
-                fontSize: 22,
+                fontSize: "clamp(16px, 4vw, 22px)",
                 border: "3px solid #061A2E",
                 boxShadow: "7px 7px 0 #FF6B4A",
               }}
             >
               start your experience
-              <ArrowRight className="w-6 h-6" />
+              <ArrowRight className="w-5 h-5 sm:w-6 sm:h-6" />
             </Link>
             <a href="#how" className="bb-mono no-underline" style={{ fontSize: 15, color: "#061A2E" }}>
               how it works &#8595;
@@ -519,7 +526,7 @@ export default function Home() {
               claim the cover &#8594;
             </Link>
           </div>
-          <div className="relative" style={{ height: 440 }}>
+          <div className="relative" style={{ height: "clamp(260px, 60vw, 440px)" }}>
             {albumOffsets.map((pos, i) => {
               const gen = albumPhotos[i];
               return (
@@ -529,7 +536,7 @@ export default function Home() {
                   style={{
                     left: pos.left,
                     top: pos.top,
-                    width: 220,
+                    width: "clamp(130px, 33vw, 220px)",
                     padding: "12px 12px 44px",
                     border: "2px solid #061A2E",
                     boxShadow: "0 18px 30px rgba(6,26,46,.15)",
@@ -539,7 +546,7 @@ export default function Home() {
                 >
                   <div
                     className="bb-mono flex items-center justify-center rounded"
-                    style={{ height: 220, border: "3px dashed #7F98AF", color: "#3A5670", fontSize: 13, overflow: "hidden" }}
+                    style={{ height: "clamp(130px, 33vw, 220px)", border: "3px dashed #7F98AF", color: "#3A5670", fontSize: 13, overflow: "hidden" }}
                   >
                     {gen?.photoUrl ? (
                       <img src={gen.photoUrl} alt={gen.sceneName ?? "guest photo"} className="h-full w-full object-cover" />
@@ -566,7 +573,13 @@ export default function Home() {
       <section id="start" className="px-6" style={{ padding: "0 24px 120px" }}>
         <div
           className="relative mx-auto max-w-[1240px] overflow-hidden rounded-[40px] text-center"
-          style={{ background: "var(--bb-lime)", color: "#061A2E", border: "3px solid #061A2E", padding: "90px 32px", boxShadow: "12px 12px 0 #FF6B4A" }}
+          style={{
+            background: "var(--bb-lime)",
+            color: "#061A2E",
+            border: "3px solid #061A2E",
+            padding: "clamp(50px, 10vw, 90px) clamp(18px, 4vw, 32px)",
+            boxShadow: "12px 12px 0 #FF6B4A",
+          }}
         >
           <BallObj className="bb-hide-sm" size={110} style={{ left: "6%", top: 50 }} />
           <RingObj className="bb-hide-sm" size={140} style={{ right: "6%", bottom: 40 }} />
@@ -581,11 +594,18 @@ export default function Home() {
             </p>
             <Link
               href="/create"
-              className="bb-press inline-flex items-center gap-3.5 rounded-full font-extrabold no-underline"
-              style={{ padding: "22px 36px", background: "#FFFFFF", color: "#061A2E", fontSize: 22, border: "3px solid #061A2E", boxShadow: "7px 7px 0 #FF6B4A" }}
+              className="bb-press inline-flex items-center gap-2.5 sm:gap-3.5 rounded-full font-extrabold no-underline"
+              style={{
+                padding: "clamp(14px, 3.5vw, 22px) clamp(22px, 6vw, 36px)",
+                background: "#FFFFFF",
+                color: "#061A2E",
+                fontSize: "clamp(16px, 4vw, 22px)",
+                border: "3px solid #061A2E",
+                boxShadow: "7px 7px 0 #FF6B4A",
+              }}
             >
               start your experience
-              <ArrowRight className="w-6 h-6" />
+              <ArrowRight className="w-5 h-5 sm:w-6 sm:h-6" />
             </Link>
           </div>
         </div>
